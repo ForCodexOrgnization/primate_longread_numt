@@ -16,6 +16,15 @@ class CohortManagerTests(unittest.TestCase):
                     platform="ONT",preset=preset,fastq_ftp="ftp.sra.ebi.ac.uk/test.fastq.gz",
                     reference="/ref.fa",besthit="/besthit.tsv")
 
+    def test_cli_help_does_not_crash_on_percent_sign(self):
+        """argparse must accept the strict >90% cleanup help text."""
+        import sys
+        script=Path(m.__file__)
+        result=subprocess.run([sys.executable,str(script),"--help"],
+                              capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn("90% gate",result.stdout)
+
     def test_manifest_deduplicates_runs_and_rejects_unsafe_presets(self):
         with tempfile.TemporaryDirectory() as d:
             f=Path(d)/"manifest.tsv"
