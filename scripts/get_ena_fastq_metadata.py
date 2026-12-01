@@ -78,8 +78,8 @@ def get_metadata(run, index, url, cache_dir=None, attempts=3, timeout=45,
             record = fetch(run, timeout)
             result = verified_entry(record, run, index, url)
             if cache is not None:
-                cache.mkdir(parents=True, exist_ok=True)
-                target = cache / f"{run}.ena_fastq_metadata.json"
+                cache.parent.mkdir(parents=True, exist_ok=True)
+                target = cache
                 temp = target.with_name(target.name + f".{os.getpid()}.tmp")
                 try:
                     with temp.open("w") as fh:
