@@ -480,7 +480,7 @@ def main():
     ap.add_argument("--max-align",type=int,default=1)
     ap.add_argument("--max-validate",type=int,default=1)
     ap.add_argument("--max-merge",type=int,default=1)
-    ap.add_argument("--cleanup-if-validated",action="store_true",help="Allow irreversible full BAM deletion only after strict >90% gate")
+    ap.add_argument("--cleanup-if-validated",action="store_true",help="Allow irreversible full BAM deletion only after strict >90%% gate")
     ap.add_argument("--max-attempts",type=int,default=5)
     ap.add_argument("--retry-delay-minutes",type=int,default=15)
     ap.add_argument("--submit",action="store_true",help="Allow Slurm submissions; default preview")
