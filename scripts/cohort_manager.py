@@ -27,7 +27,7 @@ ROOT=Path(__file__).resolve().parents[1]
 FIELDS=["sample","species","run","platform","preset","fastq_ftp","reference","besthit"]
 GOOD_STATES={"COMPLETED"}
 ACTIVE={"PENDING","RUNNING","CONFIGURING","COMPLETING","SUSPENDED","RESIZING","REQUEUED","REQUEUE_FED","STAGE_OUT"}
-RETRY_STATES={"TIMEOUT","NODE_FAIL","PREEMPTED","BOOT_FAIL"}
+RETRY_STATES={"TIMEOUT","NODE_FAIL","PREEMPTED","BOOT_FAIL","CANCELLED"}
 MIN_FREE_MULTIPLIER=1.0
 
 
@@ -319,13 +319,22 @@ def run_once(a,do_submit,root,manifest,state_dir,manifest_path):
                         info.pop("jobid")
                         if slurm=="COMPLETED":
                             info["status"]="BLOCKED_OUTPUT_MISSING"
-                        elif stage=="align" and exitcode==75 and is_remote_403_failure(observed_jobid,root):
-                            info["status"]="BLOCKED_REMOTE_403"
-                            info["last_error"]="ENA_HTTP_403: verify FTP URL / ENA access before retry"
-                        elif slurm in RETRY_STATES or (stage=="align" and exitcode==75):
+                        elif slurm in RETRY_STATES or (stage=="align" and exitcode in (75,78)):
                             info["status"]="RETRYABLE"
-                            info["last_error"]=slurm+":"+str(exitcode)
-                            info["next_retry_time"]=time.time()+a.retry_delay_minutes*60
+                            remote_403=(stage=="align" and exitcode==75
+                                        and is_remote_403_failure(observed_jobid,root))
+                            if remote_403:
+                                info["last_error"]="ENA_HTTP_403_TRANSIENT: bounded delayed retry"
+                            elif stage=="align" and exitcode==78:
+                                info["last_error"]="ENA_METADATA_UNAVAILABLE: bounded delayed retry"
+                            else:
+                                info["last_error"]=slurm+":"+str(exitcode)
+                            # Avoid hammering ENA when metadata or download
+                            # endpoints intermittently fail. Cap the delay.
+                            delay=a.retry_delay_minutes*60
+                            if remote_403 or (stage=="align" and exitcode==78):
+                                delay=min(6*3600, delay*2**min(info["attempts"]-1,5))
+                            info["next_retry_time"]=time.time()+delay
                         else:
                             info["status"]="BLOCKED_FAILURE"
                             info["last_error"]=slurm+":"+str(exitcode)
