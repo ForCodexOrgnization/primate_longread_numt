@@ -92,7 +92,7 @@ for url in "${URL_ARRAY[@]}"; do
  if [[ -f "$WORK/read_${i}.url" ]] && [[ "$(cat "$WORK/read_${i}.url")" != "$url" ]]; then echo "Changed URL for $file" >&2; exit 26; fi
  printf "%s\n" "$url" > "$WORK/read_${i}.url"
  # Every staged FASTQ must match ENA's authoritative bytes and MD5.
- metadata="$(python "$ROOT/scripts/get_ena_fastq_metadata.py" --run "$RUN" --index "$i" --url "$url")" || { echo "[ENA ERROR] could not retrieve trustworthy FASTQ metadata" >&2; exit 78; }
+ metadata="$(python "$ROOT/scripts/get_ena_fastq_metadata.py" --run "$RUN" --index "$i" --url "$url" --cache-dir "$WORK")" || { echo "[ENA ERROR] could not retrieve trustworthy FASTQ metadata" >&2; exit 78; }
  IFS=$'\t' read -r expected_md5 expected_bytes expected_url <<< "$metadata"
  verify_ena_file() {
    local path="$1" actual_bytes actual_md5
