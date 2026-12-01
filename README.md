@@ -715,3 +715,53 @@ rm data/cohort_manager/STOP
 Never delete `data/cohort_manager/state.json` or FASTQ checkpoints.
 The controller stops scheduling further ticks once all stages are
 terminal (DONE, BLOCKED*, or MAX_ATTEMPTS).
+
+### December 2026: robust ENA metadata and transient 403 recovery (supersedes earlier 403 blocking policy)
+
+The downloader verifies ENA's official FASTQ URL, byte size and MD5, now
+with three bounded metadata API requests and exponential backoff (10s,
+20s), using a 45s timeout for each attempt. After a successful validation,
+the full official ENA record is written atomically to
+`data/longread_download_stage/<sample>/<run>/<run>.ena_fastq_metadata.json`.
+Subsequent restarted workers validate and reuse this cached record even
+when the live ENA API is timing out. The cache is not trusted blindly:
+every use must match run accession, requested URL, and valid MD5/size.
+FASTQs still require exact byte size, MD5 and gzip verification.
+
+For NEW align failures, download exit 75 (including transient HTTP 403),
+metadata exit 78 and Slurm CANCELLED are retryable with the configured
+max-attempts cap. For 403 and metadata failures, retry delay increases
+exponentially to a maximum of six hours. Corrupt checksum/gzip files
+(exit 76) remain blocked and quarantined, never silently accepted.
+
+To halt all PROJECT jobs (without cancelling unrelated Slurm work), create
+`data/cohort_manager/STOP`, inspect `squeue -u "$USER"`, and cancel
+only the project manager and workers using their numeric Slurm job IDs.
+No existing data needs to be deleted.
+
+After stopping all project jobs, pull code and run:
+
+```bash
+python3 -m unittest discover -s tests -p 'test_*.py' -v
+python3 scripts/recover_blocked_downloads.py
+python3 scripts/recover_blocked_downloads.py --apply
+```
+
+The recovery script REQUIRES STOP and acquires the controller lock.
+It creates a timestamped backup of state.json before changes. It only
+resets OLD BLOCKED_REMOTE_403 and BLOCKED_FAILURE exit-78 alignment jobs,
+not exit-76 corrupted FASTQs, and starts a new retry budget for those
+legacy failed jobs. This is a one-time intentional operator action.
+
+To restart with two concurrent align/download workers (after inspecting
+the dry-run state, clearing STOP and confirming no old project jobs):
+
+```bash
+rm data/cohort_manager/STOP
+sbatch --export=ALL,LR_PROJECT_ROOT="$PWD",COHORT_MANIFEST=data/full_cohort_manifest.tsv,COHORT_MIN_FREE_GIB=500,COHORT_MAX_ALIGN=2,COHORT_MAX_VALIDATE=1,COHORT_MAX_MERGE=1,COHORT_MAX_ATTEMPTS=5,COHORT_CLEANUP=0 slurm/cohort_manager_tick.sbatch
+```
+
+The 500 GiB low-free-space guard prevents NEW align/merge submissions
+but does not terminate already-running jobs; monitor disk headroom when
+increasing concurrency. Never delete state.json, existing whole BAMs,
+validated evidence or resumable .partial/.aria2 download files.
